@@ -330,6 +330,9 @@
       (a.Config.title || a.ID).localeCompare(b.Config.title || b.ID, "pt-BR"));
     sortedGames[0].Config.platform = "Super Nintendo";
     sortedGames[1].Config.platform = "Nintendo 64";
+    // CopyGame preserves the original category. Clear it explicitly to model
+    // a pre-category game whose grouping falls back to its platform.
+    sortedGames[1].Config.category = "";
     const buttons = Array.from({length: 16}, () => ({pressed:false}));
     const pad = {mapping:"standard", connected:true, buttons, axes:[0, 0]};
     Object.defineProperty(navigator, "getGamepads", {configurable:true, value:() => [pad]});
