@@ -10,6 +10,8 @@ async function openBigPicture() {
     showPlatform: true, blurBackground: true, dim: 65,
     scrollDirection: "vertical", columns: 4, rows: 2, iconSize: 100,
     defaultBackgroundHeroColor: false, cartridgeSpacing: 24,
+    showHeading: true, showClock: true, showControls: true,
+    animateWaves: true, glowStrength: 70, heroBlur: 25,
   };
   const prefs = { ...defaults, ...(await api.BigPictureOptions()) };
   if (!["auto", "xbox", "playstation"].includes(prefs.buttonStyle)) prefs.buttonStyle = "auto";
@@ -20,6 +22,10 @@ async function openBigPicture() {
     ? Math.max(80, Math.min(180, Math.round(prefs.iconSize / 10) * 10)) : 100;
   prefs.cartridgeSpacing = Number.isFinite(prefs.cartridgeSpacing)
     ? Math.max(0, Math.min(48, Math.round(prefs.cartridgeSpacing / 4) * 4)) : 24;
+  prefs.glowStrength = Number.isFinite(prefs.glowStrength)
+    ? Math.max(0, Math.min(100, Math.round(prefs.glowStrength / 10) * 10)) : 70;
+  prefs.heroBlur = Number.isFinite(prefs.heroBlur)
+    ? Math.max(0, Math.min(40, Math.round(prefs.heroBlur / 5) * 5)) : 25;
   const iconPack = window.VoyagerGamepadIcons;
   const previous = document.activeElement;
   const panel = el("section", null, "big-picture");
@@ -101,12 +107,18 @@ async function openBigPicture() {
   settingsView.setAttribute("aria-label", "Configurações do Big Picture");
   settingsView.hidden = true;
   const settingsSurface = el("div", null, "bp-settings-surface");
-  const settingsHeader = add(el("div", null, "bp-settings-header"),
-    el("h2", "Configurações do Big Picture"),
-    el("p", "Use o direcional para navegar, A para alterar e B para voltar."),
-  );
+  const settingsHeader = el("div", null, "bp-settings-header");
+  const settingsKicker = el("span", "VOYAGER  /  BIG PICTURE", "bp-settings-kicker");
+  const settingsTitle = el("h2", "Configurações");
+  const settingsDescription = el("p", "Escolha uma categoria para personalizar sua biblioteca.");
+  settingsHeader.append(settingsKicker, settingsTitle, settingsDescription);
+  const settingsBody = el("div", null, "bp-settings-body");
+  const settingsCategories = el("nav", null, "bp-settings-categories");
+  settingsCategories.setAttribute("aria-label", "Categorias de configurações");
   const settingsList = el("div", null, "bp-settings-list");
-  settingsSurface.append(settingsHeader, settingsList);
+  settingsBody.append(settingsCategories, settingsList);
+  const settingsHelp = el("div", null, "bp-settings-help");
+  settingsSurface.append(settingsHeader, settingsBody, settingsHelp);
   settingsView.append(settingsSurface);
   const rows = [...games].sort((a, b) =>
     (a.Config.title || a.ID).localeCompare(b.Config.title || b.ID, "pt-BR"));
@@ -115,7 +127,9 @@ async function openBigPicture() {
   const titles = [];
   const platforms = [];
   let selected = 0, frame = 0, busy = false, closing = false;
-  let settingsOpen = false, settingsIndex = 0;
+  let settingsOpen = false, settingsIndex = 0, settingsPage = "categories";
+  let settingsCategory = "library", settingsEditor = null;
+  let settingsFocus = [], categoryButtons = [];
   let currentFamily = "", renderedButtonStyle = "", lastDetectedFamily = "xbox", activePadIndex = null, saveChain = Promise.resolve();
   const accentCache = new Map();
   let accentRequestSerial = 0;
@@ -140,57 +154,152 @@ async function openBigPicture() {
   }
   if (!rows.length) grid.append(el("p", "Adicione jogos na biblioteca para começar."));
 
-  const optionSpecs = [
-    ["view", "Imagens dos jogos", () => prefs.view === "cartridge" ? "Cartuchos" : "Capas Grid",
-      () => { prefs.view = prefs.view === "grid" ? "cartridge" : "grid"; }],
-    ["buttonStyle", "Padrão dos botões", () => ({
-        auto: "Automático", xbox: "Xbox (A / B / X / Y)", playstation: "PlayStation (✕ / ○ / □ / △)",
-      })[prefs.buttonStyle],
-      () => {
-        const styles = ["auto", "xbox", "playstation"];
-        prefs.buttonStyle = styles[(styles.indexOf(prefs.buttonStyle) + 1) % styles.length];
-      }],
-    ["scrollDirection", "Direção da rolagem", () => prefs.scrollDirection === "horizontal" ? "Horizontal" : "Vertical",
-      () => { prefs.scrollDirection = prefs.scrollDirection === "vertical" ? "horizontal" : "vertical"; }],
-    ["columns", "Colunas visíveis", () => String(prefs.columns),
-      () => { prefs.columns = prefs.columns >= 8 ? 1 : prefs.columns + 1; }],
-    ["rows", "Linhas visíveis", () => String(prefs.rows),
-      () => { prefs.rows = prefs.rows >= 4 ? 1 : prefs.rows + 1; }],
-    ["iconSize", "Tamanho dos ícones", () => prefs.iconSize + "%",
-      () => { prefs.iconSize = prefs.iconSize >= 180 ? 80 : prefs.iconSize + 10; }],
-    ["cartridgeSpacing", "Espaçamento dos cartuchos", () => prefs.cartridgeSpacing + " px",
-      () => { prefs.cartridgeSpacing = prefs.cartridgeSpacing >= 48 ? 0 : prefs.cartridgeSpacing + 4; }],
-    ["background", "Fundo", () => prefs.background === "hero" ? "Hero do jogo selecionado" : "Fundo padrão",
-      () => { prefs.background = prefs.background === "hero" ? "solid" : "hero"; }],
-    ["defaultBackgroundHeroColor", "Cor do fundo padrão",
-      () => prefs.defaultBackgroundHeroColor ? "Seguir cor da Hero" : "Tema",
-      () => { prefs.defaultBackgroundHeroColor = !prefs.defaultBackgroundHeroColor; }],
-    ["blurBackground", "Desfoque do fundo", () => prefs.blurBackground ? "Ativado" : "Desativado",
-      () => { prefs.blurBackground = !prefs.blurBackground; }],
-    ["showTitle", "Nome dos jogos", () => prefs.showTitle ? "Visível" : "Oculto",
-      () => { prefs.showTitle = !prefs.showTitle; }],
-    ["showPlatform", "Plataforma dos jogos", () => prefs.showPlatform ? "Visível" : "Oculta",
-      () => { prefs.showPlatform = !prefs.showPlatform; }],
-    ["dim", "Escurecimento do fundo", () => prefs.dim + "%",
-      () => { prefs.dim = prefs.dim >= 85 ? 25 : prefs.dim + 15; }],
+  const categories = [
+    ["library", "▦", "Biblioteca", "Capas, cartuchos e informações dos jogos."],
+    ["layout", "▥", "Organização", "Rolagem, tamanho e espaçamento."],
+    ["background", "◉", "Fundo e cores", "Hero, ondas e destaque da seleção."],
+    ["interface", "◫", "Interface", "Textos, relógio e dicas na tela."],
+    ["controls", "✣", "Controles", "Ícones e navegação por controle."],
   ];
-  const settingsButtons = optionSpecs.map(([key, name, value, change], index) => {
-    const button = btn("", () => {
-      change();
-      renderPreferences();
-      queueSave();
-      button.focus({ preventScroll: true });
-      settingsIndex = index;
-    }, "bp-setting");
-    button.dataset.setting = key;
+  // [category, key, title, description, choices | [min, max, step, unit] | null (toggle)]
+  const options = [
+    ["library", "view", "Arte dos jogos", "Capas verticais ou cartuchos transparentes.", [["grid", "Capas Grid"], ["cartridge", "Cartuchos"]]],
+    ["library", "showTitle", "Nome dos jogos", "Exibir abaixo da arte."],
+    ["library", "showPlatform", "Plataforma dos jogos", "Exibir abaixo de cada jogo."],
+    ["layout", "scrollDirection", "Direção da rolagem", "Vertical ou horizontal.", [["vertical", "Vertical"], ["horizontal", "Horizontal"]]],
+    ["layout", "columns", "Colunas visíveis", "Jogos lado a lado.", [1, 8, 1, ""]],
+    ["layout", "rows", "Linhas visíveis", "Linhas por tela.", [1, 4, 1, ""]],
+    ["layout", "iconSize", "Tamanho da arte", "Escala das capas e cartuchos.", [80, 180, 10, "%"]],
+    ["layout", "cartridgeSpacing", "Espaço entre cartuchos", "Distância entre as imagens.", [0, 48, 4, " px"]],
+    ["background", "background", "Imagem de fundo", "Hero do jogo ou ondas do Voyager.", [["hero", "Hero do jogo"], ["solid", "Ondas padrão"]]],
+    ["background", "defaultBackgroundHeroColor", "Cor das ondas", "Segue a Hero ou a cor do tema.", [[false, "Cor do tema"], [true, "Seguir cor da Hero"]]],
+    ["background", "animateWaves", "Animar ondas", "Movimento suave no fundo padrão."],
+    ["background", "blurBackground", "Desfocar Hero", "Suaviza a imagem de fundo."],
+    ["background", "heroBlur", "Intensidade do desfoque", "Raio do desfoque da Hero.", [0, 40, 5, " px"]],
+    ["background", "dim", "Escurecer Hero", "Melhora a leitura sobre imagens claras.", [10, 90, 5, "%"]],
+    ["background", "glowStrength", "Brilho do cartucho", "Intensidade do contorno na cor da Hero.", [0, 100, 10, "%"]],
+    ["interface", "showHeading", "Cabeçalho da biblioteca", "Nome da plataforma no topo."],
+    ["interface", "showClock", "Relógio", "Horário no canto superior."],
+    ["interface", "showControls", "Dicas de controle", "Comandos na parte inferior."],
+    ["controls", "buttonStyle", "Ícones dos botões", "Automático segue o controle usado por último.", [["auto", "Automático"], ["xbox", "Xbox"], ["playstation", "PlayStation"]]],
+  ];
+  const optionValue = spec => {
+    const choice = spec[4];
+    if (!choice) return prefs[spec[1]] ? "Ativado" : "Desativado";
+    if (typeof choice[0] === "number") return prefs[spec[1]] + choice[3];
+    return choice.find(([value]) => value === prefs[spec[1]])?.[1] || "";
+  };
+  function commitOption(spec, value) {
+    if (prefs[spec[1]] === value) return;
+    prefs[spec[1]] = value;
+    renderPreferences();
+    queueSave();
+    if (settingsOpen) {
+      settingsList.querySelector(`[data-setting="${spec[1]}"] .bp-setting-value`)?.replaceChildren(optionValue(spec));
+      const display = settingsList.querySelector(".bp-value-display");
+      if (display && settingsPage === "editor") display.textContent = optionValue(spec);
+      const slider = settingsList.querySelector(".bp-value-slider");
+      if (slider && document.activeElement !== slider) slider.value = value;
+    }
+  }
+  function focusSettings(index) {
+    settingsIndex = Math.max(0, Math.min(settingsFocus.length - 1, index));
+    const target = settingsFocus[settingsIndex];
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+  function registerFocus(button) {
+    const index = settingsFocus.length;
     button.onfocus = () => { settingsIndex = index; };
-    settingsList.append(button);
+    settingsFocus.push(button);
     return button;
-  });
-  const settingsBack = btn("Voltar para os jogos", () => showSettings(false), "bp-settings-back");
-  settingsBack.onfocus = () => { settingsIndex = settingsButtons.length - 1; };
-  settingsButtons.push(settingsBack);
-  settingsList.append(settingsBack);
+  }
+  function renderSettings(focus = true) {
+    if (!settingsOpen) return;
+    const group = categories.find(item => item[0] === settingsCategory) || categories[0];
+    settingsTitle.textContent = settingsPage === "categories" ? "Configurações" :
+      settingsPage === "options" ? group[2] : settingsEditor[2];
+    settingsDescription.textContent = settingsPage === "categories"
+      ? "Personalize sua biblioteca. As alterações aparecem imediatamente."
+      : settingsPage === "options" ? group[3] : settingsEditor[3];
+    settingsCategories.replaceChildren();
+    settingsList.replaceChildren();
+    settingsCategories.classList.toggle("is-browsing", settingsPage === "categories");
+    settingsSurface.classList.toggle("is-editor", settingsPage === "editor");
+    settingsFocus = [];
+    categoryButtons = categories.map((item, index) => {
+      const button = btn("", () => {
+        settingsCategory = item[0]; settingsPage = "options"; settingsIndex = 0; renderSettings();
+      }, "bp-category");
+      button.onfocus = () => { if (settingsPage === "categories") settingsIndex = index; };
+      button.classList.toggle("is-selected", item[0] === settingsCategory && settingsPage !== "categories");
+      button.append(el("span", item[1], "bp-category-icon"), el("span", item[2]), el("span", "›", "bp-category-chevron"));
+      settingsCategories.append(button);
+      return button;
+    });
+    if (settingsPage === "categories") {
+      settingsFocus = categoryButtons;
+      settingsList.append(el("div", "ESCOLHA UMA CATEGORIA", "bp-settings-eyebrow"),
+        el("p", "Navegue com o direcional ou as setas. Use A ou Enter para abrir; B ou Esc para voltar.", "bp-settings-intro"),
+        el("div", "Suas escolhas são salvas automaticamente.", "bp-settings-note"));
+    } else if (settingsPage === "options") {
+      settingsList.append(el("div", group[2].toUpperCase(), "bp-settings-eyebrow"));
+      for (const spec of options.filter(item => item[0] === settingsCategory)) {
+        const button = btn("", () => {
+          if (!spec[4]) { commitOption(spec, !prefs[spec[1]]); focusSettings(settingsIndex); }
+          else { settingsEditor = spec; settingsPage = "editor";
+            settingsIndex = typeof spec[4][0] === "number" ? 0 :
+              Math.max(0, spec[4].findIndex(([value]) => value === prefs[spec[1]]));
+            renderSettings(); }
+        }, "bp-setting");
+        button.dataset.setting = spec[1];
+        button.append(add(el("span", null, "bp-setting-copy"), el("strong", spec[2]), el("small", spec[3])),
+          el("span", optionValue(spec), "bp-setting-value"), el("span", spec[4] ? "›" : "", "bp-setting-chevron"));
+        registerFocus(button);
+        settingsList.append(button);
+      }
+      settingsList.append(registerFocus(btn("←  Todas as categorias", settingsBack, "bp-settings-back")));
+    } else if (typeof settingsEditor[4][0] !== "number") {
+      settingsList.append(el("div", "ESCOLHA UMA OPÇÃO", "bp-settings-eyebrow"));
+      for (const [value, label] of settingsEditor[4]) {
+        const button = btn("", () => { commitOption(settingsEditor, value); settingsBack(); }, "bp-setting bp-setting-choice");
+        button.append(el("span", label), el("span", prefs[settingsEditor[1]] === value ? "✓" : "", "bp-choice-check"));
+        settingsList.append(registerFocus(button));
+      }
+    } else {
+      const spec = settingsEditor;
+      settingsList.append(el("div", "AJUSTE O VALOR", "bp-settings-eyebrow"));
+      const adjust = step => commitOption(spec,
+        Math.max(spec[4][0], Math.min(spec[4][1], prefs[spec[1]] + step * spec[4][2])));
+      const editor = el("div", null, "bp-value-editor");
+      const minus = btn("−", () => adjust(-1), "bp-value-step");
+      minus.setAttribute("aria-label", "Diminuir " + spec[2]);
+      const plus = btn("+", () => adjust(1), "bp-value-step");
+      plus.setAttribute("aria-label", "Aumentar " + spec[2]);
+      const slider = el("input", null, "bp-value-slider");
+      slider.type = "range"; slider.min = spec[4][0]; slider.max = spec[4][1];
+      slider.step = spec[4][2]; slider.value = prefs[spec[1]];
+      slider.setAttribute("aria-label", spec[2]);
+      slider.oninput = () => commitOption(spec, Number(slider.value));
+      editor.append(minus, el("strong", optionValue(spec), "bp-value-display"), plus, slider);
+      settingsList.append(editor, registerFocus(btn("Concluir ajuste", settingsBack, "bp-settings-back")),
+        el("p", "Esquerda/direita para ajustar. A ou Enter para concluir.", "bp-settings-tip"));
+    }
+    settingsHelp.textContent = settingsPage === "editor" && typeof settingsEditor[4][0] === "number"
+      ? "◀ ▶  Ajustar     A / Enter  Concluir     B / Esc  Voltar"
+      : "↑ ↓  Navegar     A / Enter  Selecionar     B / Esc  Voltar";
+    if (focus) focusSettings(settingsIndex);
+  }
+  function settingsBack() {
+    if (settingsPage === "editor") {
+      const key = settingsEditor[1]; settingsPage = "options";
+      settingsIndex = options.filter(item => item[0] === settingsCategory).findIndex(item => item[1] === key);
+      settingsEditor = null; renderSettings();
+    } else if (settingsPage === "options") {
+      settingsPage = "categories"; settingsIndex = categories.findIndex(item => item[0] === settingsCategory);
+      renderSettings();
+    } else showSettings(false);
+  }
 
   panel.append(background, add(el("header", null, "bp-topbar"), heading, headerActions),
     grid, footer, settingsView);
@@ -249,8 +358,14 @@ async function openBigPicture() {
     grid.style.setProperty("--bp-neighbor-push", Math.min(7, 2 + prefs.cartridgeSpacing / 6).toFixed(1) + "px");
     panel.classList.toggle("bp-hide-title", !prefs.showTitle);
     panel.classList.toggle("bp-hide-platform", !prefs.showPlatform);
+    panel.classList.toggle("bp-hide-heading", !prefs.showHeading);
+    panel.classList.toggle("bp-hide-clock", !prefs.showClock);
+    panel.classList.toggle("bp-hide-controls", !prefs.showControls);
+    panel.classList.toggle("bp-pause-waves", !prefs.animateWaves);
     panel.classList.toggle("bp-blur-hero", prefs.blurBackground);
     panel.style.setProperty("--bp-dim", String(prefs.dim / 100));
+    panel.style.setProperty("--bp-hero-blur", prefs.heroBlur + "px");
+    refreshGlow();
     for (let i = 0; i < covers.length; i++) {
       const game = rows[i], cover = covers[i];
       const kind = prefs.view === "cartridge" ? "cartridge" : "grid";
@@ -265,11 +380,6 @@ async function openBigPicture() {
       cover.replaceChildren(el("span", (game.Config.title || game.ID).slice(0, 1)), img);
       cover.dataset.kind = kind;
     }
-    optionSpecs.forEach(([key, label, value], i) => {
-      settingsButtons[i].replaceChildren(
-        el("span", label), el("strong", value()), el("span", "Alterar", "bp-setting-arrow"),
-      );
-    });
     refreshSelectionSpacing();
     if (cards[selected]) {
       cards[selected].scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -417,9 +527,7 @@ async function openBigPicture() {
     const apply = color => {
       if (serial !== accentRequestSerial || !panel.isConnected) return;
       heroAccent = normalizedColor(color);
-      panel.style.setProperty("--bp-glow-color", heroAccent);
-      panel.style.setProperty("--bp-glow-soft", heroAccent + "88");
-      panel.style.setProperty("--bp-glow-wide", heroAccent + "50");
+      refreshGlow();
       refreshWaveColor(heroAccent);
     };
     if (!id) { apply(themeAccent()); return; }
@@ -427,6 +535,14 @@ async function openBigPicture() {
     if (accentCache.has(id)) apply(accentCache.get(id));
     else requestAccent(id).then(apply);
     prefetchNeighborAccents();
+  }
+  function refreshGlow() {
+    const color = normalizedColor(heroAccent || themeAccent());
+    const alpha = opacity => Math.round(opacity * prefs.glowStrength / 100 * 255)
+      .toString(16).padStart(2, "0");
+    panel.style.setProperty("--bp-glow-color", color + alpha(1));
+    panel.style.setProperty("--bp-glow-soft", color + alpha(.53));
+    panel.style.setProperty("--bp-glow-wide", color + alpha(.31));
   }
   function select(index, focus = true) {
     if (!cards[index]) return;
@@ -446,7 +562,11 @@ async function openBigPicture() {
     grid.inert = open;
     settingsButton.inert = open;
     exit.inert = open;
-    if (open) settingsButtons[settingsIndex]?.focus({ preventScroll: true });
+    if (open) {
+      settingsPage = "categories";
+      settingsIndex = Math.max(0, categories.findIndex(item => item[0] === settingsCategory));
+      renderSettings();
+    }
     else if (cards[selected]) cards[selected].focus({ preventScroll: true });
     else settingsButton.focus({ preventScroll: true });
   }
@@ -485,19 +605,27 @@ async function openBigPicture() {
     if (closing) return;
     if (action === "settings") { showSettings(!settingsOpen); return; }
     if (action === "back") {
-      if (settingsOpen) showSettings(false);
+      if (settingsOpen) settingsBack();
       else close();
       return;
     }
     if (settingsOpen) {
+      if (settingsPage === "editor" && typeof settingsEditor[4][0] === "number") {
+        if (action === "left" || action === "right") {
+          const spec = settingsEditor;
+          commitOption(spec, Math.max(spec[4][0], Math.min(spec[4][1],
+            prefs[spec[1]] + (action === "right" ? 1 : -1) * spec[4][2])));
+        } else if (action === "play") settingsBack();
+        return;
+      }
       if (action === "play") {
-        // Standard button 0 (Xbox A / PlayStation Cross) applies the
-        // focused preference; this also works for a second controller.
-        settingsButtons[settingsIndex]?.click();
+        settingsFocus[settingsIndex]?.click();
       } else {
-        const move = { up: -1, left: -1, down: 1, right: 1 }[action] || 0;
-        settingsIndex = Math.max(0, Math.min(settingsButtons.length - 1, settingsIndex + move));
-        settingsButtons[settingsIndex]?.focus({ preventScroll: true });
+        if (action === "left" && settingsPage === "options") settingsBack();
+        else if (action === "right" && settingsPage === "options") {
+          settingsFocus[settingsIndex]?.click();
+        } else if (action === "left" && settingsPage === "editor") settingsBack();
+        else focusSettings(settingsIndex + ({ up: -1, left: -1, down: 1, right: 1 }[action] || 0));
       }
       return;
     }
@@ -535,6 +663,13 @@ async function openBigPicture() {
     }
     if (action === "play" && !settingsOpen && document.activeElement === settingsButton) {
       showSettings(true);
+      return;
+    }
+    // Tab and mouse can focus the persistent category rail independently of
+    // the gamepad cursor. Enter activates the actual focused category.
+    if (action === "play" && settingsOpen &&
+        document.activeElement?.classList.contains("bp-category")) {
+      document.activeElement.click();
       return;
     }
     if (!e.repeat || !["play", "back", "settings"].includes(action)) act(action);

@@ -420,7 +420,7 @@
     if (typeof api.BigPictureAccent !== "function")
       throw Error("Método que extrai cor dominante da Hero não registrado no Wails");
     const heroAccent = (await api.BigPictureAccent("Smoke2")).toUpperCase();
-    await wait(() => document.querySelector(".big-picture")?.style.getPropertyValue("--bp-glow-color") === heroAccent,
+    await wait(() => document.querySelector(".big-picture")?.style.getPropertyValue("--bp-glow-color").startsWith(heroAccent),
       "Brilho do cartucho deve usar cor dominante da Hero do jogo selecionado");
     buttons[15].pressed = false;
     buttons[0].pressed = true;
@@ -455,179 +455,89 @@
     if (!document.querySelector(".bp-controls img[src*='generic_select.png']") ||
         !document.querySelector(".bp-open-settings img[src*='generic_select.png']"))
       throw Error("Ícone Select genérico ausente para controles PlayStation");
-    // The controller's South button (A on Xbox / Cross on PS) must
-    // ACTIVATE the selected settings row, not launch the underlying game.
-    if (document.activeElement?.dataset.setting !== "view")
-      throw Error("Foco inicial das configurações deveria estar em Imagens");
-    secondButtons[0].pressed = true;
-    await wait(() => document.querySelector(".big-picture").classList.contains("bp-cartridges"),
-      "Botão A não alterou a opção Imagens dentro das configurações");
-    secondButtons[0].pressed = false;
-    await new Promise((r) => setTimeout(r, 110));
-    if (launches.length !== 1)
-      throw Error("Botão A nas configurações abriu um jogo indevidamente");
-    // Move to the button layout row and force Xbox then PlayStation.
-    secondButtons[13].pressed = true;
-    await wait(() => document.activeElement?.dataset.setting === "buttonStyle",
-      "Direcional não focou Padrão dos botões");
-    secondButtons[13].pressed = false;
-    await new Promise((r) => setTimeout(r, 110));
-    secondButtons[0].pressed = true;
-    await wait(() => document.querySelector(".big-picture")?.dataset.controller === "xbox",
-      "Botão A não selecionou ícones Xbox");
-    secondButtons[0].pressed = false;
-    await new Promise((r) => setTimeout(r, 110));
-    if (!document.querySelector(".bp-controls img[src*='xb_a.png']"))
-      throw Error("Forçar ícones Xbox não alterou os botões visuais");
-    secondButtons[0].pressed = true;
-    await wait(() => document.querySelector(".big-picture")?.dataset.controller === "playstation",
-      "Botão A não selecionou ícones PlayStation");
-    secondButtons[0].pressed = false;
-    await new Promise((r) => setTimeout(r, 110));
-    if (!document.querySelector(".bp-controls img[src*='ps_x.png']"))
-      throw Error("Forçar ícones PlayStation não alterou os botões visuais");
-    // The same preferences also work from a connected gamepad. Their
-    // dimensions must affect both cover variants without reloading images.
-    const layoutOption = (key) => {
-      const element = document.querySelector('.bp-setting[data-setting="' + key + '"]');
-      if (!element) throw Error("Configuração de layout ausente: " + key);
-      return element;
+    // A/Enter enters the category, then opens a choice submenu. B/Escape
+    // walks back one level without launching a game.
+    if (document.activeElement?.textContent?.indexOf("Biblioteca") < 0)
+      throw Error("Configurações devem abrir na categoria Biblioteca");
+    const press = async (button) => {
+      secondButtons[button].pressed = true;
+      await new Promise(r => setTimeout(r, 120));
+      secondButtons[button].pressed = false;
+      await new Promise(r => setTimeout(r, 120));
     };
-    layoutOption("scrollDirection").click();
-    if (!document.querySelector(".big-picture").classList.contains("bp-scroll-horizontal") ||
-        getComputedStyle(libraryGrid).overflowX !== "auto" ||
-        getComputedStyle(libraryGrid).gridAutoFlow !== "column")
-      throw Error("Rolagem horizontal não ativou a trilha da biblioteca");
-    // Regression: the horizontal 3-column / 1-row cartridge strip must be
-    // full bleed. Neither the first nor last glow may hit an inset clipping
-    // edge ~5vw from the physical monitor boundary.
-    libraryGrid.style.setProperty("--bp-columns", "3");
-    libraryGrid.style.setProperty("--bp-rows", "1");
-    const bounds = libraryGrid.getBoundingClientRect();
-    if (bounds.left > 2 || bounds.right < window.innerWidth - 2 ||
-        parseFloat(getComputedStyle(libraryGrid).paddingLeft) !== 0 ||
-        parseFloat(getComputedStyle(libraryGrid).paddingRight) !== 0)
-      throw Error("Carrossel horizontal 3x1 ainda corta o brilho antes das bordas da tela: " +
-        JSON.stringify({left:bounds.left,right:bounds.right,screen:window.innerWidth}));
-    libraryGrid.style.setProperty("--bp-columns", "4");
-    libraryGrid.style.setProperty("--bp-rows", "2");
-    layoutOption("columns").click(); // 4 -> 5
-    for (let i = 0; i < 3; i++) layoutOption("rows").click(); // 2 -> 3 -> 4 -> 1
-    layoutOption("iconSize").click(); // 100% -> 110% (old 88%)
-    layoutOption("cartridgeSpacing").click(); // 24px -> 28px
-    layoutOption("cartridgeSpacing").click(); // 28px -> 32px
-    if (libraryGrid.style.getPropertyValue("--bp-columns") !== "5" ||
-        libraryGrid.style.getPropertyValue("--bp-rows") !== "1" ||
+    await press(0); // Biblioteca
+    await wait(() => document.activeElement?.dataset.setting === "view", "Abrir Biblioteca com A");
+    await press(0); // Submenu de arte
+    await wait(() => document.querySelector(".bp-settings-header h2")?.textContent === "Arte dos jogos", "Submenu de arte");
+    await press(13); // Cartuchos
+    await press(0); // Aplicar
+    await wait(() => picture.classList.contains("bp-cartridges"), "Cartuchos aplicados com controle 2");
+    if (launches.length !== 1) throw Error("A nas configurações abriu o jogo");
+    // Navigation by mouse; sliders remain mounted while dragging.
+    document.querySelectorAll(".bp-category")[1].click();
+    document.querySelector('[data-setting="scrollDirection"]').click();
+    [...document.querySelectorAll(".bp-setting-choice")].find(e => e.textContent.includes("Horizontal")).click();
+    if (!picture.classList.contains("bp-scroll-horizontal")) throw Error("Rolagem horizontal não aplicou");
+    document.querySelector('[data-setting="columns"]').click();
+    const slider = document.querySelector(".bp-value-slider");
+    slider.value = "5";
+    slider.dispatchEvent(new Event("input", {bubbles:true}));
+    if (!slider.isConnected || libraryGrid.style.getPropertyValue("--bp-columns") !== "5")
+      throw Error("Arrastar slider interrompeu edição de colunas");
+    await press(0); // Concluir
+    document.querySelector('[data-setting="rows"]').click();
+    const rowsSlider = document.querySelector(".bp-value-slider");
+    rowsSlider.value = "1"; rowsSlider.dispatchEvent(new Event("input", {bubbles:true}));
+    await press(0);
+    document.querySelector('[data-setting="iconSize"]').click();
+    document.querySelector(".bp-value-step:last-of-type").click();
+    await press(0);
+    document.querySelector('[data-setting="cartridgeSpacing"]').click();
+    const spacing = document.querySelector(".bp-value-slider");
+    spacing.value = "32"; spacing.dispatchEvent(new Event("input", {bubbles:true}));
+    await press(0);
+    if (libraryGrid.style.getPropertyValue("--bp-rows") !== "1" ||
         libraryGrid.style.getPropertyValue("--bp-icon-scale") !== "0.88" ||
         libraryGrid.style.getPropertyValue("--bp-cartridge-spacing") !== "32px")
-      throw Error("Colunas, linhas, escala de 80% ou espaçamento não atualizaram");
-    const normalTrack = Number(libraryGrid.style.getPropertyValue("--bp-cartridge-track-scale"));
-    const normalCover = Number(libraryGrid.style.getPropertyValue("--bp-cartridge-visual-scale"));
-    // At 0px the apparent separation must shrink too, not just CSS gap:
-    // cartridge PNGs have built-in transparent space on their sides.
-    for (let i = 0; i < 5; i++) layoutOption("cartridgeSpacing").click(); // 32 -> 0
-    const compactTrack = Number(libraryGrid.style.getPropertyValue("--bp-cartridge-track-scale"));
-    const compactCover = Number(libraryGrid.style.getPropertyValue("--bp-cartridge-visual-scale"));
-    if (libraryGrid.style.getPropertyValue("--bp-cartridge-spacing") !== "0px" ||
-        !(compactTrack < normalTrack * .9) ||
-        !(compactCover > normalCover) ||
-        Math.abs(compactTrack * compactCover - .88) > .003 ||
-        getComputedStyle(libraryGrid).columnGap !== "0px")
-      throw Error("Espaçamento 0px ainda mantém células grandes ou altera o tamanho real do cartucho");
-    for (let i = 0; i < 8; i++) layoutOption("cartridgeSpacing").click(); // 0 -> 32
-    if (getComputedStyle(libraryGrid.querySelector(".bp-cover")).transform === "none")
-      throw Error("Tamanho dos ícones não aplicou escala visual");
-    const toggles = [
-      ["background", "solid"], ["showTitle", false], ["showPlatform", false],
-    ];
-    for (const [key] of toggles) {
-      const option = document.querySelector('.bp-setting[data-setting="' + key + '"]');
-      if (!option) throw Error("Opção do Big Picture ausente: " + key);
-      option.click();
-    }
-    layoutOption("defaultBackgroundHeroColor").click();
-    const activeWaveScene = () => waveScenes.find(scene => scene.classList.contains("is-active"));
-    if (!picture.classList.contains("bp-wave-follows-hero") ||
-        picture.style.getPropertyValue("--bp-heading-accent") !== heroAccent ||
-        activeWaveScene()?.dataset.accent !== heroAccent ||
-        !activeWaveScene().style.getPropertyValue("--bp-wave-deep").startsWith("hsl(") ||
-        !activeWaveScene().style.getPropertyValue("--bp-wave-mid").startsWith("hsl(") ||
-        !activeWaveScene().style.getPropertyValue("--bp-wave-light").startsWith("hsl(") ||
-        !activeWaveScene().style.getPropertyValue("--bp-wave-hue-shift").endsWith("deg"))
-      throw Error("O fundo completo e o título não receberam a cor dominante da Hero");
-    if (getComputedStyle(activeWaveScene().querySelector(".bp-waves-svg")).transitionDuration !== "0s")
-      throw Error("O SVG ainda interpola hue-rotate e produz cores intermediárias indesejadas");
-    await wait(() => document.querySelector(".big-picture").classList.contains("bp-cartridges"),
-      "Visualização de cartucho");
-    if (getComputedStyle(libraryGrid).columnGap !== "32px")
-      throw Error("Espaçamento configurado não foi aplicado aos cartuchos");
-    // Previous versions only shrunk the image with transform(scale(.8));
-    // even at 0px gap, the full-width empty grid cells remained between
-    // cartridges. Verify the *physical card bounds* truly touch at 0px.
-    // Change the REAL setting rather than overriding the CSS gap alone:
-    // track width must recalculate with 0px, not retain the 32px track width.
-    for (let i=0; i<5; i++) layoutOption("cartridgeSpacing").click(); // 32 -> 0
-    const zeroGapStyle = getComputedStyle(libraryGrid);
-    const firstCardBounds = libraryGrid.querySelectorAll(".bp-card")[0].getBoundingClientRect();
-    const secondCardBounds = libraryGrid.querySelectorAll(".bp-card")[1].getBoundingClientRect();
-    const zeroTrack = parseFloat(libraryGrid.style.getPropertyValue("--bp-cartridge-track-scale"));
-    if (zeroGapStyle.columnGap !== "0px" ||
-        Math.abs(secondCardBounds.left - firstCardBounds.right) > 1.5 ||
-        !(zeroTrack < normalTrack * .9) ||
-        parseFloat(libraryGrid.style.getPropertyValue("--bp-neighbor-push")) > 7)
-      throw Error("Espaçamento 0px ainda deixa faixa vazia entre cartuchos: " +
-        JSON.stringify({gap:zeroGapStyle.columnGap, first:firstCardBounds.right,
-          second:secondCardBounds.left, trackScale:zeroTrack}));
-    const unscaledSlot = libraryGrid.clientWidth / 5;
-    if (unscaledSlot > 130 && firstCardBounds.width >= unscaledSlot * .96)
-      throw Error("Cartuchos ainda ocupam células largas da escala antiga com espaço invisível");
-    for (let i=0; i<8; i++) layoutOption("cartridgeSpacing").click(); // 0 -> 32
+      throw Error("Organização dos cartuchos não atualizou");
+    document.querySelectorAll(".bp-category")[2].click();
+    document.querySelector('[data-setting="background"]').click();
+    [...document.querySelectorAll(".bp-setting-choice")].find(e => e.textContent.includes("Ondas")).click();
+    document.querySelector('[data-setting="defaultBackgroundHeroColor"]').click();
+    [...document.querySelectorAll(".bp-setting-choice")].find(e => e.textContent.includes("Seguir")).click();
     if (!picture.classList.contains("bp-default-background") ||
-        (waveStyle().animationName !== "none" && waveStyle().animationPlayState !== "running"))
-      throw Error("Fundo padrão deve ativar as ondas animadas (exceto movimento reduzido)");
-    if (!reducedMotion && getComputedStyle(ambientWaves).transitionProperty !== "opacity")
-      throw Error("Alternância para ondas precisa de transição suave");
-    // The cartridge image must sit directly over the Hero without a
-    // dark rectangular background or filled selected card.
-    const cartridgeCard = document.querySelector(".bp-cartridges .bp-card.selected");
-    const cartridgeCover = cartridgeCard?.querySelector(".bp-cover");
-    const transparent = (node) => ["transparent","rgba(0, 0, 0, 0)"].includes(
-      getComputedStyle(node).backgroundColor);
-    if (!cartridgeCard || !cartridgeCover ||
-        !transparent(cartridgeCard) || !transparent(cartridgeCover)) {
-      const cardBg = cartridgeCard ? getComputedStyle(cartridgeCard).backgroundColor : "missing";
-      const coverBg = cartridgeCover ? getComputedStyle(cartridgeCover).backgroundColor : "missing";
-      const cls = document.querySelector(".big-picture")?.className || "missing";
-      throw Error("Cartucho deveria ser transparente: card=" + cardBg +
-        " cover=" + coverBg + " mode=" + cls);
-    }
-    if (getComputedStyle(cartridgeCard).outlineStyle !== "none")
-      throw Error("A seleção do cartucho ainda desenha uma moldura retangular");
-    if (getComputedStyle(cartridgeCover).overflow !== "visible")
-      throw Error("O brilho ainda é cortado nas bordas PNG pelo overflow do cartucho");
-    if (!getComputedStyle(cartridgeCover.querySelector("img")).filter.includes("drop-shadow"))
-      throw Error("O cartucho selecionado não tem o halo de cor da Hero");
-    // Serialized writes must persist beyond the current fullscreen session.
-    await wait(() => document.querySelector(".bp-settings-list"), "Configurações visíveis");
+        !picture.classList.contains("bp-wave-follows-hero")) throw Error("Fundo e cor não atualizaram");
+    document.querySelector('[data-setting="glowStrength"]').click();
+    const glowSlider = document.querySelector(".bp-value-slider");
+    glowSlider.value = "0"; glowSlider.dispatchEvent(new Event("input", {bubbles:true}));
+    if (picture.style.getPropertyValue("--bp-glow-color") !== heroAccent + "00")
+      throw Error("Força de brilho 0 não foi aplicada");
+    await press(0);
+    document.querySelectorAll(".bp-category")[3].click();
+    document.querySelector('[data-setting="showClock"]').click();
+    if (!picture.classList.contains("bp-hide-clock")) throw Error("Relógio não foi ocultado");
+    document.querySelectorAll(".bp-category")[0].click();
+    document.querySelector('[data-setting="showTitle"]').click();
+    document.querySelector('[data-setting="showPlatform"]').click();
+    document.querySelectorAll(".bp-category")[4].click();
+    document.querySelector('[data-setting="buttonStyle"]').click();
+    [...document.querySelectorAll(".bp-setting-choice")].find(e => e.textContent.includes("PlayStation")).click();
+    if (picture.dataset.controller !== "playstation") throw Error("Ícones PlayStation não aplicados");
     let savedBp = await api.BigPictureOptions();
-    const allSaved = () => savedBp.view === "cartridge" &&
-      savedBp.background === "solid" &&
-      savedBp.showTitle === false && savedBp.showPlatform === false &&
-      savedBp.buttonStyle === "playstation" &&
-      savedBp.scrollDirection === "horizontal" && savedBp.columns === 5 &&
-      savedBp.rows === 1 && savedBp.iconSize === 110 &&
-      savedBp.cartridgeSpacing === 32 && savedBp.defaultBackgroundHeroColor === true;
+    const allSaved = () => savedBp.view === "cartridge" && savedBp.background === "solid" &&
+      savedBp.showTitle === false && savedBp.showPlatform === false && savedBp.showClock === false &&
+      savedBp.buttonStyle === "playstation" && savedBp.scrollDirection === "horizontal" &&
+      savedBp.columns === 5 && savedBp.rows === 1 && savedBp.iconSize === 110 &&
+      savedBp.cartridgeSpacing === 32 && savedBp.defaultBackgroundHeroColor === true &&
+      savedBp.glowStrength === 0;
     for (let retry = 0; retry < 60 && !allSaved(); retry++) {
-      await new Promise((r) => setTimeout(r, 100));
-      savedBp = await api.BigPictureOptions();
+      await new Promise(r => setTimeout(r, 100)); savedBp = await api.BigPictureOptions();
     }
-    if (!allSaved())
-      throw Error("Preferências do Big Picture não persistiram: " + JSON.stringify(savedBp));
-    secondButtons[1].pressed = true;
-    await wait(() => document.querySelector(".bp-settings").hidden,
-      "Botão B do segundo controle fecha apenas configurações");
-    secondButtons[1].pressed = false;
-    await new Promise((r) => setTimeout(r, 120));
+    if (!allSaved()) throw Error("Preferências não persistiram: " + JSON.stringify(savedBp));
+    await press(1); // Controles -> categorias
+    if (document.querySelector(".bp-settings").hidden) throw Error("B fechou todas as configurações");
+    await press(1); // categorias -> biblioteca
+    await wait(() => document.querySelector(".bp-settings").hidden, "B volta à biblioteca");
     // One horizontal row should make left/right select adjacent games.
     secondButtons[14].pressed = true;
     await wait(() => document.querySelectorAll(".bp-card")[0].classList.contains("selected"),

@@ -8,13 +8,29 @@ import (
 )
 func TestBigPictureOptionsDefaultsAndLegacy(t *testing.T){
     d:=defaultBigPictureOptions()
-    if d.DefaultBackgroundHeroColor || d.View!="grid" || d.Background!="hero" || d.ButtonStyle!="auto" || !d.ShowTitle || !d.ShowPlatform || !d.BlurBackground || d.ScrollDirection!="vertical" || d.Columns!=4 || d.Rows!=2 || d.IconSize!=100 || d.CartridgeSpacing!=24 {t.Fatalf("invalid default: %+v",d)}
+    if d.DefaultBackgroundHeroColor || d.View!="grid" || d.Background!="hero" || d.ButtonStyle!="auto" || !d.ShowTitle || !d.ShowPlatform || !d.BlurBackground || d.ScrollDirection!="vertical" || d.Columns!=4 || d.Rows!=2 || d.IconSize!=100 || d.CartridgeSpacing!=24 || !d.ShowHeading || !d.ShowClock || !d.ShowControls || !d.AnimateWaves || d.GlowStrength!=70 || d.HeroBlur!=25 {t.Fatalf("invalid default: %+v",d)}
     var fromOld BigPictureOptions=d
     if err:=json.Unmarshal([]byte(`{"view":"cartridge","background":"solid","dim":80}`),&fromOld);err!=nil{t.Fatal(err)}
-    if fromOld.DefaultBackgroundHeroColor || fromOld.ButtonStyle!="auto" || !fromOld.ShowTitle || !fromOld.ShowPlatform || !fromOld.BlurBackground || fromOld.View!="cartridge" || fromOld.Dim!=80 ||
+    if fromOld.DefaultBackgroundHeroColor || fromOld.ButtonStyle!="auto" || !fromOld.ShowTitle || !fromOld.ShowPlatform || !fromOld.BlurBackground || !fromOld.ShowHeading || !fromOld.ShowClock || !fromOld.ShowControls || !fromOld.AnimateWaves || fromOld.GlowStrength!=70 || fromOld.HeroBlur!=25 || fromOld.View!="cartridge" || fromOld.Dim!=80 ||
         fromOld.ScrollDirection!="vertical" || fromOld.Columns!=4 || fromOld.Rows!=2 || fromOld.IconSize!=100 || fromOld.CartridgeSpacing!=24 {
         t.Fatalf("backward compatibility: %+v",fromOld)
     }
+}
+func TestBigPictureAdditionalVisualOptions(t *testing.T) {
+    o:=defaultBigPictureOptions()
+    o.ShowHeading=false;o.ShowClock=false;o.ShowControls=false;o.AnimateWaves=false
+    o.GlowStrength=0;o.HeroBlur=40
+    data,err:=json.Marshal(o)
+    if err!=nil {t.Fatal(err)}
+    var restored BigPictureOptions
+    if err:=json.Unmarshal(data,&restored);err!=nil {t.Fatal(err)}
+    restored=restored.normalized()
+    if restored.ShowHeading || restored.ShowClock || restored.ShowControls || restored.AnimateWaves || restored.GlowStrength!=0 || restored.HeroBlur!=40 {
+        t.Fatalf("visual options lost: %+v",restored)
+    }
+    restored.GlowStrength=150;restored.HeroBlur=-5
+    normalized:=restored.normalized()
+    if normalized.GlowStrength!=100 || normalized.HeroBlur!=0 {t.Fatalf("visual options not clamped: %+v",normalized)}
 }
 func TestBigPictureOptionsNormalization(t *testing.T) {
     o:=BigPictureOptions{View:"untrusted",Background:"other",ButtonStyle:"unknown",ScrollDirection:"diagonal",Columns:200,Rows:9,IconSize:999,CartridgeSpacing:999,Dim:400}
