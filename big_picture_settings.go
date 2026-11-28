@@ -27,11 +27,18 @@ type BigPictureOptions struct {
     ShowPlatform bool `json:"showPlatform"`
     BlurBackground bool `json:"blurBackground"`
     Dim int `json:"dim"`
+    ShowHeading bool `json:"showHeading"`
+    ShowClock bool `json:"showClock"`
+    ShowControls bool `json:"showControls"`
+    AnimateWaves bool `json:"animateWaves"`
+    GlowStrength int `json:"glowStrength"` // cartridge highlight, 0..100
+    HeroBlur int `json:"heroBlur"` // blurred Hero radius in px, 0..40
 }
 func defaultBigPictureOptions() BigPictureOptions {
     return BigPictureOptions{
         View:"grid",Background:"hero",ButtonStyle:"auto",ShowTitle:true,ShowPlatform:true,
         BlurBackground:true,Dim:65,ScrollDirection:"vertical",Columns:4,Rows:2,IconSize:100,CartridgeSpacing:24,
+        ShowHeading:true,ShowClock:true,ShowControls:true,AnimateWaves:true,GlowStrength:70,HeroBlur:25,
     }
 }
 func (o BigPictureOptions) normalized() BigPictureOptions {
@@ -52,6 +59,12 @@ func (o BigPictureOptions) normalized() BigPictureOptions {
     o.CartridgeSpacing=(o.CartridgeSpacing+2)/4*4
     if o.Dim<10 {o.Dim=10}
     if o.Dim>90 {o.Dim=90}
+    if o.GlowStrength<0 {o.GlowStrength=0}
+    if o.GlowStrength>100 {o.GlowStrength=100}
+    o.GlowStrength=(o.GlowStrength+5)/10*10
+    if o.HeroBlur<0 {o.HeroBlur=0}
+    if o.HeroBlur>40 {o.HeroBlur=40}
+    o.HeroBlur=(o.HeroBlur+2)/5*5
     return o
 }
 func bigPictureOptionsPath()string {
