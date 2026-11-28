@@ -99,6 +99,20 @@ async function openBigPicture() {
     el("div", null, "bp-header-actions"), clock, clockDivider, settingsButton, exit,
   );
   const grid = el("div", null, "bp-grid");
+  grid.setAttribute("aria-label", "Jogos da categoria selecionada");
+  const libraryNav = el("nav", null, "bp-library-nav");
+  libraryNav.setAttribute("aria-label", "Categorias de jogos");
+  const libraryNavHeading = el("span", "EXPLORAR", "bp-library-nav-heading");
+  const libraryFilters = el("div", null, "bp-library-filters");
+  libraryNav.append(libraryNavHeading, libraryFilters);
+  const sectionLabel = el("span", "TODOS OS JOGOS", "bp-library-kicker");
+  const featuredTitle = el("h2", "Biblioteca de jogos", "bp-library-title");
+  const featuredDescription = el("p", "Selecione um jogo para começar.", "bp-library-description");
+  const sectionCount = el("span", "", "bp-library-count");
+  const libraryIntro = add(el("div", null, "bp-library-intro"),
+    add(el("div", null, "bp-library-featured"), sectionLabel, featuredTitle, featuredDescription), sectionCount);
+  const libraryContent = add(el("div", null, "bp-library-content"), libraryIntro, grid);
+  const libraryShell = add(el("div", null, "bp-library-shell"), libraryNav, libraryContent);
   const status = el("p", "", "bp-status");
   status.setAttribute("role", "status");
   const hints = el("div", null, "bp-controls");
@@ -122,6 +136,27 @@ async function openBigPicture() {
   settingsView.append(settingsSurface);
   const rows = [...games].sort((a, b) =>
     (a.Config.title || a.ID).localeCompare(b.Config.title || b.ID, "pt-BR"));
+  const categoryOf = game => game.Config.category?.trim() || game.Config.platform?.trim() || "Jogos";
+  const categoryKey = name => name.toLocaleLowerCase("pt-BR");
+  const grouped = new Map();
+  for (const game of rows) {
+    const name = categoryOf(game), key = categoryKey(name);
+    if (!grouped.has(key)) grouped.set(key, { key, name, count: 0 });
+    grouped.get(key).count++;
+  }
+  const groups = [{ key: "", name: "Todos os jogos", count: rows.length },
+    ...[...grouped.values()].sort((a, b) => a.name.localeCompare(b.name, "pt-BR"))];
+  let activeGroup = "", visibleIndices = [];
+  const filterButtons = groups.map((group, index) => {
+    const button = btn("", () => applyGroup(group.key), "bp-library-filter");
+    button.append(el("span", group.name, "bp-filter-name"),
+      el("span", String(group.count), "bp-filter-count"));
+    button.setAttribute("aria-label", group.name + ", " + group.count + " jogos");
+    button.dataset.category = group.key;
+    button.onfocus = () => { if (!settingsOpen) libraryNav.dataset.focusIndex = index; };
+    libraryFilters.append(button);
+    return button;
+  });
   const cards = [];
   const covers = [];
   const titles = [];
@@ -152,7 +187,7 @@ async function openBigPicture() {
     titles.push(name);
     platforms.push(platform);
   }
-  if (!rows.length) grid.append(el("p", "Adicione jogos na biblioteca para começar."));
+  if (!rows.length) grid.append(el("p", "Adicione jogos no modo desktop para começar.", "bp-library-empty"));
 
   const categories = [
     ["library", "▦", "Biblioteca", "Capas, cartuchos e informações dos jogos."],
@@ -302,14 +337,15 @@ async function openBigPicture() {
   }
 
   panel.append(background, add(el("header", null, "bp-topbar"), heading, headerActions),
-    grid, footer, settingsView);
+    libraryShell, footer, settingsView);
   document.body.append(panel);
   updateClock();
   const clockInterval = window.setInterval(updateClock, 10000);
   main.inert = document.querySelector("aside").inert = true;
   window.runtime.WindowFullscreen();
   renderPreferences();
-  if (cards.length) select(0); else settingsButton.focus();
+  applyGroup("");
+  if (!cards.length) settingsButton.focus();
   refreshGlyphs("xbox");
   document.addEventListener("keydown", key, true);
   // In horizontal mode a regular vertical mouse-wheel gesture scrolls sideways.
@@ -388,6 +424,33 @@ async function openBigPicture() {
     refreshWaveColor(heroAccent || themeAccent());
     refreshGlyphs(lastDetectedFamily);
   }
+  function applyGroup(key) {
+    activeGroup = groups.some(group => group.key === key) ? key : "";
+    const current = groups.find(group => group.key === activeGroup);
+    visibleIndices = rows.flatMap((game, index) =>
+      !activeGroup || categoryKey(categoryOf(game)) === activeGroup ? [index] : []);
+    cards.forEach((card, index) => { card.hidden = !visibleIndices.includes(index); });
+    filterButtons.forEach(button => {
+      const active = button.dataset.category === activeGroup;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-pressed", String(active));
+    });
+    sectionLabel.textContent = activeGroup ? "CATEGORIA" : "SUA BIBLIOTECA";
+    sectionCount.textContent = visibleIndices.length + (visibleIndices.length === 1 ? " JOGO" : " JOGOS");
+    libraryNav.dataset.focusIndex = groups.findIndex(group => group.key === activeGroup);
+    grid.scrollTop = 0;
+    grid.scrollLeft = 0;
+    if (visibleIndices.length) select(visibleIndices.includes(selected) ? selected : visibleIndices[0]);
+    else {
+      featuredTitle.textContent = current.name;
+      featuredDescription.textContent = "Adicione um jogo no modo desktop para preencher esta categoria.";
+    }
+  }
+  function moveCategory(step) {
+    const index = groups.findIndex(group => group.key === activeGroup);
+    const next = Math.max(0, Math.min(groups.length - 1, index + step));
+    if (next !== index) applyGroup(groups[next].key);
+  }
   function refreshSelectionSpacing() {
     // Push only the immediate side neighbors, by a few pixels. Respect the
     // different grid ordering in horizontal (column-first) mode.
@@ -396,14 +459,13 @@ async function openBigPicture() {
     }
     if (!cards[selected]) return;
     const horizontal = prefs.scrollDirection === "horizontal";
-    const left = selected - (horizontal ? prefs.rows : 1);
-    const right = selected + (horizontal ? prefs.rows : 1);
-    if (horizontal || selected % prefs.columns !== 0) {
-      cards[left]?.classList.add("bp-neighbor-left");
-    }
-    if (horizontal || selected % prefs.columns !== prefs.columns - 1) {
-      cards[right]?.classList.add("bp-neighbor-right");
-    }
+    const position = visibleIndices.indexOf(selected);
+    if (position < 0) return;
+    const track = horizontal ? prefs.rows : prefs.columns;
+    if (horizontal || position % track !== 0)
+      cards[visibleIndices[position - (horizontal ? track : 1)]]?.classList.add("bp-neighbor-left");
+    if (horizontal || position % track !== track - 1)
+      cards[visibleIndices[position + (horizontal ? track : 1)]]?.classList.add("bp-neighbor-right");
   }
   function refreshBackground() {
     const solid = prefs.background !== "hero";
@@ -496,6 +558,7 @@ async function openBigPicture() {
     hints.replaceChildren(
       hint([iconPack?.icon("generic_dpad_up"), iconPack?.stick("left")], "Navegar"),
       hint([iconPack?.button(0, family)], "Selecionar / jogar"),
+      ...(groups.length > 1 ? [hint([iconPack?.button(4, family), iconPack?.button(5, family)], "Categorias")] : []),
       hint([iconPack?.button(1, family)], "Voltar"),
       hint([iconPack?.button(8, family)], "Configurações"),
     );
@@ -516,7 +579,8 @@ async function openBigPicture() {
   }
   function prefetchNeighborAccents() {
     const offset = prefs.scrollDirection === "horizontal" ? prefs.rows : 1;
-    for (const i of [selected-offset,selected+offset]) {
+    const position = visibleIndices.indexOf(selected);
+    for (const i of [visibleIndices[position-offset],visibleIndices[position+offset]]) {
       const id=rows[i]?.ID;
       if (id) requestAccent(id);
     }
@@ -545,10 +609,13 @@ async function openBigPicture() {
     panel.style.setProperty("--bp-glow-wide", color + alpha(.31));
   }
   function select(index, focus = true) {
-    if (!cards[index]) return;
+    if (!cards[index] || cards[index].hidden) return;
     cards[selected]?.classList.remove("selected");
     selected = index;
     platformHeading.textContent = rows[index]?.Config?.platform?.trim() || "Biblioteca de jogos";
+    featuredTitle.textContent = rows[index].Config.title || rows[index].ID;
+    featuredDescription.textContent = (rows[index].Config.description || "").trim() ||
+      (categoryOf(rows[index]) + " · Pronto para jogar");
     cards[index].classList.add("selected");
     refreshSelectionSpacing();
     if (focus) cards[index].focus({ preventScroll: true });
@@ -560,6 +627,7 @@ async function openBigPicture() {
     settingsOpen = open;
     settingsView.hidden = !open;
     grid.inert = open;
+    libraryNav.inert = open;
     settingsButton.inert = open;
     exit.inert = open;
     if (open) {
@@ -629,13 +697,30 @@ async function openBigPicture() {
       }
       return;
     }
+    if (action === "categoryPrev" || action === "categoryNext") {
+      moveCategory(action === "categoryPrev" ? -1 : 1);
+      return;
+    }
+    if (document.activeElement?.classList.contains("bp-library-filter")) {
+      const index = Number(libraryNav.dataset.focusIndex) || 0;
+      if (action === "play") { filterButtons[index]?.click(); return; }
+      if (action === "right") { cards[selected]?.focus({ preventScroll: true }); return; }
+      if (action === "up" || action === "down") {
+        const next = Math.max(0, Math.min(groups.length - 1, index + (action === "down" ? 1 : -1)));
+        applyGroup(groups[next].key);
+        filterButtons[next]?.focus({ preventScroll: true });
+        filterButtons[next]?.scrollIntoView({ block: "nearest" });
+        return;
+      }
+    }
     if (!cards.length) return;
     if (action === "play") { start(selected); return; }
     // The browser places games row-major vertically and column-major horizontally.
     const horizontal = prefs.scrollDirection === "horizontal";
     const track = horizontal ? prefs.rows : prefs.columns;
-    const cross = selected % track;
-    let next = selected;
+    const position = visibleIndices.indexOf(selected);
+    const cross = position % track;
+    let next = position;
     if (horizontal) {
       if (action === "left") next -= track;
       if (action === "right") next += track;
@@ -647,13 +732,18 @@ async function openBigPicture() {
       if (action === "left" && cross > 0) next--;
       if (action === "right" && cross < track - 1) next++;
     }
-    if (next >= 0 && next < cards.length && next !== selected) select(next);
+    if (action === "left" && ((horizontal && position < track) || (!horizontal && cross === 0))) {
+      filterButtons[groups.findIndex(group => group.key === activeGroup)]?.focus({ preventScroll: true });
+      return;
+    }
+    if (next >= 0 && next < visibleIndices.length && next !== position) select(visibleIndices[next]);
   }
   function key(e) {
     const action = {
       ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down",
       Escape: "back", Enter: "play", " ": "play", F1: "settings",
       s: "settings", S: "settings",
+      PageUp: "categoryPrev", PageDown: "categoryNext",
     }[e.key];
     if (!action) return;
     e.preventDefault();
@@ -663,6 +753,11 @@ async function openBigPicture() {
     }
     if (action === "play" && !settingsOpen && document.activeElement === settingsButton) {
       showSettings(true);
+      return;
+    }
+    if (action === "play" && !settingsOpen &&
+        document.activeElement?.classList.contains("bp-library-filter")) {
+      document.activeElement.click();
       return;
     }
     // Tab and mouse can focus the persistent category rail independently of
@@ -694,6 +789,8 @@ async function openBigPicture() {
       // Settings must be opened by Select; leave Start unused for future actions.
       if (pressed(8)) action = "settings";
       else if (pressed(1)) action = "back";
+      else if (pressed(4)) action = "categoryPrev";
+      else if (pressed(5)) action = "categoryNext";
       else if (pressed(0)) action = "play";
       else if (pressed(12) || pad.axes?.[1] < -.55) action = "up";
       else if (pressed(13) || pad.axes?.[1] > .55) action = "down";
