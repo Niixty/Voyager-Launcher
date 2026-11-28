@@ -28,6 +28,7 @@
     set(inputs[0], "Smoke");
     set(inputs[1], "Órbita");
     set(inputs[2], "Windows");
+    set(inputs[3], "Favoritos");
     const mode = document.querySelector("form select");
     mode.value = "executavel";
     mode.dispatchEvent(new Event("change"));
@@ -37,6 +38,8 @@
     );
     document.querySelector("form").requestSubmit();
     await wait(() => heading("Órbita"), "Salvar cadastro");
+    if ((await api.Library()).find(game => game.ID === "Smoke")?.Config.category !== "Favoritos")
+      throw Error("Categoria salva no cadastro desktop não foi persistida");
     click("Imagens");
     for (const kind of ["Hero", "Grid", "Cartridge"]) {
       const choosing = probe.ChooseFile();
@@ -327,6 +330,9 @@
       (a.Config.title || a.ID).localeCompare(b.Config.title || b.ID, "pt-BR"));
     sortedGames[0].Config.platform = "Super Nintendo";
     sortedGames[1].Config.platform = "Nintendo 64";
+    // CopyGame preserves the original category. Clear it explicitly to model
+    // a pre-category game whose grouping falls back to its platform.
+    sortedGames[1].Config.category = "";
     const buttons = Array.from({length: 16}, () => ({pressed:false}));
     const pad = {mapping:"standard", connected:true, buttons, axes:[0, 0]};
     Object.defineProperty(navigator, "getGamepads", {configurable:true, value:() => [pad]});
@@ -337,6 +343,20 @@
     await probe.Progress("before-bigpicture");
     click("Big Picture");
     await wait(() => document.querySelectorAll(".bp-card").length === 2, "Capas Big Picture");
+    const filters = [...document.querySelectorAll(".bp-library-filter")];
+    if (filters.length !== 3 || !filters.some(button => button.textContent.includes("Favoritos")) ||
+        !filters.some(button => button.textContent.includes("Nintendo 64")))
+      throw Error("Categorias devem usar o cadastro e a plataforma de jogos antigos");
+    filters.find(button => button.textContent.includes("Favoritos")).click();
+    if (document.querySelectorAll(".bp-card:not([hidden])").length !== 1 ||
+        !document.querySelector(".bp-card.selected")?.textContent.includes("Órbita"))
+      throw Error("Filtrar Favoritos não exibiu apenas os jogos da categoria");
+    filters[0].click();
+    if (document.querySelectorAll(".bp-card:not([hidden])").length !== 2)
+      throw Error("Todos os jogos não restaurou a biblioteca");
+    if (!getComputedStyle(document.querySelector(".bp-card.selected")).borderRadius.includes("px") ||
+        getComputedStyle(document.querySelector(".bp-library-intro")).display !== "flex")
+      throw Error("Novo visual Grid ou resumo do jogo selecionado ausente");
     if (document.querySelector(".bp-heading h1")?.textContent !== "Super Nintendo")
       throw Error("Cabeçalho do Big Picture não mostra a plataforma selecionada");
     // The top-right bar shows local time and translucent glass actions.
@@ -373,6 +393,8 @@
       throw Error("Tema do app não foi aplicado ao fundo padrão e texto BIBLIOTECA DE JOGOS");
     if (libraryGrid.style.getPropertyValue("--bp-icon-scale") !== "0.8")
       throw Error("100% dos ícones não equivale a 80% da escala antiga");
+    if (parseFloat(getComputedStyle(libraryGrid).paddingLeft) < 20)
+      throw Error("Primeira imagem sem margem para o brilho");
     const waveStyle = () => getComputedStyle(ambientWaves.querySelector(".bp-wave-drift"));
     // Windows can enable reduced motion on CI: the CSS then removes the
     // animation entirely, so playState is not required to say "paused".
@@ -430,6 +452,11 @@
       throw Error("O botão A deve abrir uma vez o jogo selecionado");
     buttons[0].pressed = false;
     await new Promise((r) => setTimeout(r, 100));
+    document.dispatchEvent(new KeyboardEvent("keydown", {key:"PageDown",bubbles:true,cancelable:true}));
+    if (document.querySelectorAll(".bp-card:not([hidden])").length !== 1)
+      throw Error("PageDown não mudou a categoria pelo teclado");
+    document.dispatchEvent(new KeyboardEvent("keydown", {key:"PageUp",bubbles:true,cancelable:true}));
+    libraryGrid.querySelectorAll(".bp-card")[1].focus();
 
     // The second gamepad must work while the first is connected and idle.
     // It was previously ignored because the polling loop broke at pad 0.
@@ -439,6 +466,17 @@
       connected:true, buttons:secondButtons, axes:[0,0],
     };
     Object.defineProperty(navigator, "getGamepads", {configurable:true, value:() => [pad, secondPad]});
+    secondButtons[5].pressed = true;
+    await wait(() => document.querySelector('.bp-library-filter[data-category="favoritos"]')?.getAttribute("aria-pressed") === "true",
+      "RB do segundo controle seleciona a categoria");
+    secondButtons[5].pressed = false;
+    await new Promise(r => setTimeout(r, 100));
+    secondButtons[4].pressed = true;
+    await wait(() => document.querySelector('.bp-library-filter[data-category=""]')?.getAttribute("aria-pressed") === "true",
+      "LB volta para Todos os jogos");
+    secondButtons[4].pressed = false;
+    libraryGrid.querySelectorAll(".bp-card")[1].focus();
+    await new Promise(r => setTimeout(r, 100));
     // Start must no longer open Settings; Select does, on either pad.
     secondButtons[9].pressed = true;
     await new Promise((r) => setTimeout(r, 180));
@@ -472,6 +510,10 @@
     await press(13); // Cartuchos
     await press(0); // Aplicar
     await wait(() => picture.classList.contains("bp-cartridges"), "Cartuchos aplicados com controle 2");
+    if (parseFloat(getComputedStyle(libraryGrid).paddingLeft) < 40 ||
+        libraryGrid.querySelector(".bp-card").getBoundingClientRect().left -
+          libraryGrid.getBoundingClientRect().left < 38)
+      throw Error("Primeiro cartucho ainda está junto à borda e pode ter o brilho cortado");
     if (launches.length !== 1) throw Error("A nas configurações abriu o jogo");
     // Navigation by mouse; sliders remain mounted while dragging.
     document.querySelectorAll(".bp-category")[1].click();

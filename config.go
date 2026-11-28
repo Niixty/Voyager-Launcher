@@ -20,6 +20,7 @@ type gameConfig struct {
 	SchemaVersion    int    `json:"schemaVersion"`
 	Title            string `json:"title"`
 	Platform         string `json:"platform"`
+	Category         string `json:"category,omitempty"`
 	CoreName         string `json:"coreName"`
 	Description      string `json:"description"`
 	Mode             string `json:"mode"`
@@ -96,6 +97,10 @@ func writeConfig(id string, c gameConfig) error {
 	if strings.TrimSpace(c.Title) == "" {
 		return errors.New("Informe o título do jogo")
 	}
+	c.Category = strings.TrimSpace(c.Category)
+	if len([]rune(c.Category)) > 60 {
+		return errors.New("A categoria deve ter até 60 caracteres")
+	}
 	if c.Mode == "retroarch" {
 		if c.RetroarchPath == "" || c.CorePath == "" || c.RomPath == "" {
 			return errors.New("Preencha RetroArch, núcleo e ROM")
@@ -139,7 +144,7 @@ func writeConfig(id string, c gameConfig) error {
 	raw, _ := json.Marshal(c)
 	var typed map[string]json.RawMessage
 	_ = json.Unmarshal(raw, &typed)
-	for _, k := range []string{"title", "platform", "coreName", "description", "mode", "retroarchPath", "corePath", "romPath", "executablePath", "shortcutPath", "arguments", "workingDirectory", "waitForProcess", "hero", "grid", "cartridge", "schemaVersion"} {
+	for _, k := range []string{"title", "platform", "category", "coreName", "description", "mode", "retroarchPath", "corePath", "romPath", "executablePath", "shortcutPath", "arguments", "workingDirectory", "waitForProcess", "hero", "grid", "cartridge", "schemaVersion"} {
 		delete(doc, k)
 	}
 	for k, v := range typed {

@@ -394,6 +394,7 @@ function form(g) {
   }
   control("title", "Nome", fields);
   control("platform", "Plataforma", fields);
+  control("category", "Categoria no Big Picture (opcional; usa a plataforma se vazio)", fields);
   control("coreName", "Sistema / núcleo", fields);
   control("description", "Descrição", fields);
   const mode = options(

@@ -999,13 +999,116 @@ pre {
   place-items: center;
 }
 .bp-cover img { z-index: 1; }
-/* Vertical mode retains inner padding. Horizontal mode below is full bleed:
-   the scrollport reaches the actual screen edges instead of clipping the glow. */
+/* The category rail and game canvas share the central library viewport. */
+.big-picture .bp-library-shell {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: clamp(190px, 17vw, 265px) minmax(0, 1fr);
+  gap: clamp(16px, 2vw, 34px);
+  min-height: 0;
+}
+.big-picture .bp-library-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 18px 14px 18px 0;
+  border-right: 1px solid rgba(255, 255, 255, .16);
+}
+.bp-library-nav-heading,
+.bp-library-kicker {
+  color: var(--bp-heading-accent, var(--accent));
+  letter-spacing: .16em;
+  font-size: clamp(11px, .85vw, 14px);
+  font-weight: 800;
+}
+.bp-library-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  min-height: 0;
+  padding: 3px;
+}
+.big-picture .bp-library-filter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  text-align: left;
+  padding: 11px 13px;
+  color: #c6d3e2;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  font-size: clamp(14px, 1.1vw, 19px);
+}
+.bp-filter-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bp-filter-count { color: #b1c2d4; font-size: .78em; padding: 3px 7px; background: #ffffff15; border-radius: 6px; }
+.big-picture .bp-library-filter:hover,
+.big-picture .bp-library-filter:focus-visible,
+.big-picture .bp-library-filter.is-active {
+  color: #fff;
+  background: #ffffff19;
+  border-color: #ffffff26;
+}
+.big-picture .bp-library-filter.is-active {
+  box-shadow: inset 3px 0 var(--bp-heading-accent, var(--accent));
+}
+.big-picture .bp-library-content {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+  min-width: 0;
+}
+.bp-library-intro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: clamp(95px, 13vh, 138px);
+  gap: 15px;
+  padding: 13px clamp(18px, 2vw, 30px);
+  border-bottom: 1px solid #ffffff2c;
+  background: linear-gradient(90deg, #0a1425a8, #15233b4d 62%, transparent);
+  border-radius: 16px 16px 0 0;
+}
+.bp-library-featured { min-width: 0; }
+.bp-library-title {
+  margin: 4px 0 3px;
+  font-size: clamp(22px, 2.15vw, 35px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bp-library-description {
+  margin: 0;
+  color: #c4d0de;
+  font-size: clamp(12px, .95vw, 16px);
+  max-width: 75ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bp-library-count {
+  color: #e2eafa;
+  background: #ffffff17;
+  border: 1px solid #ffffff20;
+  border-radius: 30px;
+  padding: 7px 12px;
+  font-size: 12px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+.bp-library-empty { padding: 28px; color: #bfcfdf; }
+/* Keep artwork and its glow inside the scrollport, including the first game. */
 .big-picture .bp-grid {
   --bp-layout-gap: clamp(12px, 1.6vw, 28px);
   display: grid;
   gap: var(--bp-layout-gap);
-  padding: clamp(44px, 3.5vw, 64px);
+  padding: clamp(24px, 3vw, 48px);
   min-height: 0;
   min-width: 0;
   align-content: start;
@@ -1027,6 +1130,8 @@ pre {
 .big-picture.bp-cartridges .bp-grid {
   --bp-layout-gap: var(--bp-cartridge-spacing, 24px);
   justify-content: start;
+  padding-left: clamp(52px, 5vw, 86px);
+  padding-right: clamp(40px, 4vw, 70px);
 }
 .big-picture.bp-cartridges:not(.bp-scroll-horizontal) .bp-grid {
   grid-template-columns: repeat(var(--bp-columns, 4), minmax(0,
@@ -1048,13 +1153,9 @@ pre {
   height: 0;
 }
 .big-picture.bp-scroll-horizontal .bp-grid {
-  /* An inset scrollport clipped the glow at an invisible 5vw wall.
-     First/last cartridges now reach the physical display edge. */
-  margin-inline: calc(0px - var(--bp-screen-gutter));
-  width: calc(100% + var(--bp-screen-gutter) + var(--bp-screen-gutter));
-  max-width: none;
-  padding-inline: 0;
-  scroll-padding-inline: 0;
+  width: 100%;
+  padding-inline: clamp(24px, 3vw, 48px);
+  scroll-padding-inline: clamp(24px, 3vw, 48px);
   grid-auto-flow: column;
   grid-template-columns: none;
   grid-template-rows: repeat(var(--bp-rows, 2), minmax(0, 1fr));
@@ -1062,6 +1163,11 @@ pre {
   grid-auto-columns: max(130px, calc((100% - (var(--bp-columns, 4) - 1) * var(--bp-layout-gap)) / var(--bp-columns, 4)));
   overflow-x: auto;
   overflow-y: hidden;
+}
+.big-picture.bp-cartridges.bp-scroll-horizontal .bp-grid {
+  padding-left: clamp(52px, 5vw, 86px);
+  padding-right: clamp(40px, 4vw, 70px);
+  scroll-padding-left: clamp(52px, 5vw, 86px);
 }
 .big-picture .bp-grid .bp-card {
   min-width: 0;
@@ -1091,6 +1197,39 @@ pre {
   text-align: center;
 }
 .big-picture .bp-grid .bp-card-title { font-size: clamp(13px, 1.1vw, 21px); }
+.big-picture .bp-grid .bp-card[hidden] { display: none !important; }
+.big-picture:not(.bp-cartridges) .bp-grid .bp-card {
+  padding: clamp(8px, .8vw, 14px);
+  background: linear-gradient(155deg, #26364aeb, #0d1725e8);
+  border: 1px solid rgba(218, 234, 255, .15);
+  border-radius: 17px;
+  box-shadow: 0 12px 30px #0005;
+  transition: background-color 170ms, border-color 170ms, box-shadow 170ms, transform 170ms;
+}
+.big-picture:not(.bp-cartridges) .bp-grid .bp-card:hover,
+.big-picture:not(.bp-cartridges) .bp-grid .bp-card.selected {
+  border-color: var(--bp-heading-accent, #a8d3ec);
+  box-shadow: 0 0 0 1px var(--bp-heading-accent, #a8d3ec), 0 16px 38px #000a;
+  background: linear-gradient(155deg, #34506ccf, #142134f2);
+}
+.big-picture:not(.bp-cartridges) .bp-grid .bp-cover {
+  width: min(100%, calc(100% * var(--bp-icon-scale, .8)));
+  height: 100%;
+  transform: none;
+  border-radius: 11px;
+  background: linear-gradient(150deg, #38526b, #151f2f);
+  border: 1px solid #ffffff20;
+  box-shadow: 0 7px 18px #0009;
+}
+.big-picture:not(.bp-cartridges) .bp-grid .bp-cover img { object-fit: contain; }
+.big-picture:not(.bp-cartridges) .bp-grid .bp-card-title { font-weight: 750; letter-spacing: -.02em; }
+.big-picture:not(.bp-cartridges) .bp-grid .bp-card-platform {
+  color: #e5eef8;
+  background: #ffffff16;
+  border-radius: 30px;
+  padding: 3px 10px;
+  justify-self: center;
+}
 .bp-cartridges .bp-card,
 .bp-cartridges .bp-card:hover,
 .bp-cartridges .bp-card.selected,
@@ -1308,6 +1447,11 @@ pre {
   box-shadow: none;
 }
 @media (max-width: 720px) {
+  .big-picture .bp-library-shell { grid-template-columns: 118px minmax(0, 1fr); gap: 8px; }
+  .big-picture .bp-library-nav { padding-right: 7px; }
+  .big-picture .bp-library-filter { padding: 8px; min-height: 43px; font-size: 12px; }
+  .bp-library-intro { min-height: 80px; padding: 10px; }
+  .bp-library-description, .bp-library-count { display: none; }
   .bp-header-actions { gap: 8px; }
   .bp-clock { font-size: 14px; }
   .bp-open-settings { min-height: 42px; }
@@ -1324,8 +1468,9 @@ pre {
 
 /* Responsive spacing for small Big Picture viewports. */
 @media (max-width: 720px) {
-  .big-picture .bp-grid { padding: 32px; --bp-layout-gap: 12px; }
-  .big-picture.bp-scroll-horizontal .bp-grid { padding-inline: 0; }
+  .big-picture .bp-grid { padding: 20px; --bp-layout-gap: 12px; }
+  .big-picture.bp-scroll-horizontal .bp-grid { padding-inline: 20px; }
+  .big-picture.bp-cartridges .bp-grid { padding-left: 40px; padding-right: 26px; }
   .big-picture .bp-grid .bp-card { padding: 5px; }
   .big-picture.bp-cartridges .bp-grid .bp-card { padding: 0; }
 }

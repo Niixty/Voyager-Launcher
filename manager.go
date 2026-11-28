@@ -42,7 +42,7 @@ type managerState struct {
 var manager *managerState
 var managerCallback = syscall.NewCallback(managerWndProc)
 var managerClassName = syscall.StringToUTF16Ptr("VoyagerManagerNativeV8")
-var editKeys = []string{"ID", "Title", "Platform", "CoreName", "Description", "Exe", "Core", "ROM", "Process", "Command", "Cover"}
+var editKeys = []string{"ID", "Title", "Platform", "Category", "CoreName", "Description", "Exe", "Core", "ROM", "Process", "Command", "Cover"}
 
 func managerWndProc(hwnd uintptr, msg uint32, wp, lp uintptr) uintptr {
 	m := manager
@@ -277,6 +277,7 @@ func (m *managerState) resetNew() {
     }))
 	m.set("Title", "")
 	m.set("Platform", "Windows / Emulador")
+	m.set("Category", "")
 	m.set("CoreName", "Jogo")
 	m.set("Description", "")
 	m.set("Exe", `D:\Jogos\Emuladores\RetroArch\retroarch.exe`)
@@ -303,6 +304,7 @@ func (m *managerState) load(id string) {
 	call(pSendMessage, m.inputs["ID"], 0x00CF, 1, 0)
 	m.set("Title", c.Title)
 	m.set("Platform", c.Platform)
+	m.set("Category", c.Category)
 	m.set("CoreName", c.CoreName)
 	m.set("Description", c.Description)
 	if c.Mode == "executavel" || c.Mode == "atalho" {
@@ -339,7 +341,7 @@ func (m *managerState) load(id string) {
 	invalid(m.hwnd)
 }
 func (m *managerState) readUI() gameConfig {
-	c := gameConfig{SchemaVersion: 6, Title: m.field("Title"), Platform: m.field("Platform"), CoreName: m.field("CoreName"), Description: getText(m.inputs["Description"]), Mode: m.mode, Hero: "hero.png", Grid: "grid.png", Cartridge: "cartridge.png", WaitForProcess: m.field("Process")}
+	c := gameConfig{SchemaVersion: 6, Title: m.field("Title"), Platform: m.field("Platform"), Category: m.field("Category"), CoreName: m.field("CoreName"), Description: getText(m.inputs["Description"]), Mode: m.mode, Hero: "hero.png", Grid: "grid.png", Cartridge: "cartridge.png", WaitForProcess: m.field("Process")}
 	if m.mode == "retroarch" {
 		c.RetroarchPath = m.field("Exe")
 		c.CorePath = m.field("Core")
@@ -657,7 +659,8 @@ func (m *managerState) layout() {
 		add("Title", left+half+18, 254, half-18, 33)
 		add("Platform", left+8, 353, half-17, 33)
 		add("CoreName", left+half+18, 353, half-18, 33)
-		add("Description", left+8, 457, full-20, 110)
+		add("Category", left+8, 431, full-20, 33)
+		add("Description", left+8, 510, full-20, 95)
 	} else if m.tab == 2 {
 		add("Exe", left+8, 320, full-153, 35)
 		if m.mode == "retroarch" {
@@ -782,9 +785,11 @@ func (m *managerState) paint(p *painter) {
 		label(left+half+18, 329, "NÚCLEO / EMULADOR")
 		fieldRect(left+8, 353, half-17, 33)
 		fieldRect(left+half+18, 353, half-18, 33)
-		label(left+8, 432, "DESCRIÇÃO DO JOGO")
-		fieldRect(left+8, 457, full-20, 110)
-		p.text(left+8, 581, full-20, 38, fmt.Sprintf("A tela de loading termina %d segundo(s) depois da janela do jogo ficar visível.",appPrefs.PostOpenSeconds), 12, cMuted, false)
+		label(left+8, 406, "CATEGORIA DO BIG PICTURE  •  EM BRANCO USA PLATAFORMA")
+		fieldRect(left+8, 431, full-20, 33)
+		label(left+8, 485, "DESCRIÇÃO DO JOGO")
+		fieldRect(left+8, 510, full-20, 95)
+		p.text(left+8, 618, full-20, 38, fmt.Sprintf("A tela de loading termina %d segundo(s) depois da janela do jogo ficar visível.",appPrefs.PostOpenSeconds), 12, cMuted, false)
 	case 1:
 		section("Identidade visual do jogo")
 		p.text(331, 224, w-400, 36, "HERO: fundo do loading  •  GRID: capa do Moonlight  •  CARTRIDGE: imagem no editor.", 12, cMuted, false)
